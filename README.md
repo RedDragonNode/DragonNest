@@ -52,7 +52,11 @@ Every Dragon plugin can have an icon and a banner. DragonNest shows the icon in 
 
 ## Installation
 
-Copy the folder `dragonnest` into the OBS plugins folder:
+Download the newest release from [Releases](https://github.com/RedDragonNode/DragonNest/releases).
+
+**Installer (recommended for a normal OBS install):** run `dragonnest-<version>-windows-x64-installer.exe`. It installs into `C:\ProgramData\obs-studio\plugins\dragonnest\`; for a portable OBS choose `<OBS folder>\plugins\dragonnest` instead. It asks for admin rights, warns while OBS is running, and DragonNest can be removed again in Windows' "Apps & features". The installer is not code-signed, so Windows SmartScreen may warn ("More info" → "Run anyway"). If you prefer, use the ZIP.
+
+**ZIP:** copy the folder `dragonnest` from the ZIP into the OBS plugins folder:
 
 - Normal install: `C:\ProgramData\obs-studio\plugins\dragonnest\` (`dragonnest.dll` and `data\`)
 - Portable OBS: `<OBS>\plugins\dragonnest\`
@@ -68,6 +72,13 @@ DragonNest uses the [obs-plugintemplate](https://github.com/obsproject/obs-plugi
 ```
 cmake --preset windows-x64
 cmake --build build_x64 --config RelWithDebInfo
+```
+
+The installer is built with [Inno Setup 6](https://jrsoftware.org/isinfo.php) from `installer/dragonnest.iss`; it lands in `release/`:
+
+```
+cd installer
+ISCC.exe /DVersion=1.0.0 dragonnest.iss
 ```
 
 ## License

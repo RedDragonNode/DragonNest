@@ -42,6 +42,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <functional>
+
 namespace {
 
 QString T(const char *key)
@@ -362,30 +364,33 @@ void NestDialog::ShowPlugin(const QString &id)
 	}
 }
 
-/* The Windows file of a release: a .zip or installer whose name says
- * "windows"/"win64"/"x64" first, then any .zip or .exe. Null if none. */
+/* The Windows file of a release. An installer (.exe/.msi) comes before a .zip,
+ * and a name that says "windows"/"win64"/"x64" before one that does not.
+ * Files for macOS or Linux never count. Null if there is none. */
 static const ReleaseAsset *WindowsAsset(const ReleaseInfo &r)
 {
-	auto isPackage = [](const QString &name) {
-		const QString n = name.toLower();
-		return n.endsWith(QStringLiteral(".zip")) || n.endsWith(QStringLiteral(".exe")) ||
-		       n.endsWith(QStringLiteral(".msi"));
+	auto isInstaller = [](const QString &n) {
+		return n.endsWith(QStringLiteral(".exe")) || n.endsWith(QStringLiteral(".msi"));
 	};
-	auto isWindows = [](const QString &name) {
-		const QString n = name.toLower();
+	auto isZip = [](const QString &n) { return n.endsWith(QStringLiteral(".zip")); };
+	auto isWindows = [](const QString &n) {
 		return n.contains(QStringLiteral("windows")) || n.contains(QStringLiteral("win64")) ||
 		       n.contains(QStringLiteral("win-")) || n.contains(QStringLiteral("x64"));
 	};
-	for (const ReleaseAsset &a : r.assets)
-		if (isPackage(a.name) && isWindows(a.name))
-			return &a;
-	for (const ReleaseAsset &a : r.assets) {
-		const QString n = a.name.toLower();
-		const bool otherOs = n.contains(QStringLiteral("mac")) || n.contains(QStringLiteral("linux")) ||
-				     n.contains(QStringLiteral("ubuntu"));
-		if (isPackage(a.name) && !otherOs)
-			return &a;
-	}
+	auto isOtherOs = [](const QString &n) {
+		return n.contains(QStringLiteral("mac")) || n.contains(QStringLiteral("linux")) ||
+		       n.contains(QStringLiteral("ubuntu"));
+	};
+	const std::function<bool(const QString &)> passes[] = {
+		[&](const QString &n) { return isInstaller(n) && isWindows(n); },
+		[&](const QString &n) { return isZip(n) && isWindows(n); },
+		[&](const QString &n) { return isInstaller(n) && !isOtherOs(n); },
+		[&](const QString &n) { return isZip(n) && !isOtherOs(n); },
+	};
+	for (const auto &pass : passes)
+		for (const ReleaseAsset &a : r.assets)
+			if (pass(a.name.toLower()))
+				return &a;
 	return nullptr;
 }
 
