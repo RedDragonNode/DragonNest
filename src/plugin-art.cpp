@@ -115,7 +115,7 @@ void BannerView::ShowPlugin(const PluginEntry &p)
 int BannerView::heightForWidth(int width) const
 {
 	const double aspect = image.isNull() || image.height() == 0 ? DrawnAspect
-								      : (double)image.width() / image.height();
+								    : (double)image.width() / image.height();
 	return qMin(BannerMaxHeight, qRound(width / aspect));
 }
 

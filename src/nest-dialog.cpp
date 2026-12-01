@@ -261,9 +261,9 @@ void NestDialog::Rebuild()
 		auto *item = new QTreeWidgetItem(list);
 		item->setData(ColName, Qt::UserRole, p.id);
 		item->setText(ColName, p.name);
-		item->setText(ColInstalled, p.installed ? (p.installedVersion.isEmpty() ? QStringLiteral("?")
-											 : p.installedVersion)
-							: QStringLiteral("–"));
+		item->setText(ColInstalled,
+			      p.installed ? (p.installedVersion.isEmpty() ? QStringLiteral("?") : p.installedVersion)
+					  : QStringLiteral("–"));
 		const ReleaseInfo *latest = p.Latest();
 		item->setText(ColGitHub, latest ? CleanVersion(latest->tag) : QStringLiteral("–"));
 		item->setText(ColStatus, StatusText(p));
@@ -338,8 +338,8 @@ void NestDialog::ShowPlugin(const QString &id)
 	iconLabel->setPixmap(PluginIcon(*p).pixmap(QSize(48, 48)));
 	QStringList info;
 	if (p->installed)
-		info << T("Info.Installed").arg(p->installedVersion.isEmpty() ? QStringLiteral("?")
-										  : p->installedVersion);
+		info << T("Info.Installed")
+				.arg(p->installedVersion.isEmpty() ? QStringLiteral("?") : p->installedVersion);
 	else
 		info << T("Info.NotInstalled");
 	if (const ReleaseInfo *latest = p->Latest())
@@ -372,7 +372,9 @@ static const ReleaseAsset *WindowsAsset(const ReleaseInfo &r)
 	auto isInstaller = [](const QString &n) {
 		return n.endsWith(QStringLiteral(".exe")) || n.endsWith(QStringLiteral(".msi"));
 	};
-	auto isZip = [](const QString &n) { return n.endsWith(QStringLiteral(".zip")); };
+	auto isZip = [](const QString &n) {
+		return n.endsWith(QStringLiteral(".zip"));
+	};
 	auto isWindows = [](const QString &n) {
 		return n.contains(QStringLiteral("windows")) || n.contains(QStringLiteral("win64")) ||
 		       n.contains(QStringLiteral("win-")) || n.contains(QStringLiteral("x64"));
@@ -464,8 +466,7 @@ void NestDialog::ShowReleases(const PluginEntry &p)
 		QStringList links;
 		links << QStringLiteral("[%1](%2)").arg(T("Releases.Page"), r.url);
 		for (const ReleaseAsset &a : r.assets)
-			links << QStringLiteral("[%1](%2) (%3)")
-					 .arg(a.name, a.url, locale.formattedDataSize(a.size));
+			links << QStringLiteral("[%1](%2) (%3)").arg(a.name, a.url, locale.formattedDataSize(a.size));
 		md += QStringLiteral("**") + T("Releases.Download") + QStringLiteral("** ") +
 		      links.join(QStringLiteral(" · ")) + QStringLiteral("\n\n---\n\n");
 	}

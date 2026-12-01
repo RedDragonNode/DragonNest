@@ -179,7 +179,8 @@ void Catalog::Run(bool network)
 	}
 
 	Http::Post([self, owner, topic, network, localIcon, localBanner]() {
-		const QString reposUrl = Api + QStringLiteral("/users/%1/repos?per_page=100&type=owner").arg(Enc(owner));
+		const QString reposUrl =
+			Api + QStringLiteral("/users/%1/repos?per_page=100&type=owner").arg(Enc(owner));
 		const Http::Result repos = Http::Get(reposUrl, network);
 
 		QString error;
@@ -210,8 +211,10 @@ void Catalog::Run(bool network)
 				const QString branch = r.branch.isEmpty() ? QStringLiteral("HEAD") : r.branch;
 				auto fetchImage = [&](const QStringList &names, QHash<QString, QByteArray> &out) {
 					for (const QString &name : names) {
-						const QString url = QStringLiteral("https://raw.githubusercontent.com/%1/%2/%3/data/%4")
-									    .arg(Enc(owner), Enc(r.name), Enc(branch), name);
+						const QString url =
+							QStringLiteral(
+								"https://raw.githubusercontent.com/%1/%2/%3/data/%4")
+								.arg(Enc(owner), Enc(r.name), Enc(branch), name);
 						const Http::Result img = Http::Get(url, network);
 						if (img.ok && !img.body.isEmpty()) {
 							out.insert(id, img.body);

@@ -64,9 +64,8 @@ QString StripImages(const QString &markdown, const QString &imageWord)
 	replaceAll(inlineImg, [&](const QRegularExpressionMatch &m) {
 		return QStringLiteral("[%1](%2)").arg(label(m.captured(1)), m.captured(2));
 	});
-	replaceAll(refImg, [&](const QRegularExpressionMatch &m) {
-		return QStringLiteral("[%1][").arg(label(m.captured(1)));
-	});
+	replaceAll(refImg,
+		   [&](const QRegularExpressionMatch &m) { return QStringLiteral("[%1][").arg(label(m.captured(1))); });
 	replaceAll(htmlImg, [&](const QRegularExpressionMatch &m) {
 		const auto alt = htmlAlt.match(m.captured(0));
 		return QStringLiteral("[%1]").arg(label(alt.hasMatch() ? alt.captured(1) : QString()));
