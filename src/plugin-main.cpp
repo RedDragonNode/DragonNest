@@ -24,9 +24,12 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "catalog.hpp"
 #include "http-cache.hpp"
+#include "installed.hpp"
 #include "nest-dialog.hpp"
+#include "obs-restart.hpp"
 #include "plugin-art.hpp"
 #include "settings.hpp"
+#include "zip-install.hpp"
 
 #include <QAction>
 #include <QApplication>
@@ -152,6 +155,7 @@ void OnFrontendEvent(enum obs_frontend_event event, void *)
 		break;
 	}
 	case OBS_FRONTEND_EVENT_EXIT:
+		ObsRestart::OnExit();
 		Http::Stop();
 		if (notice)
 			delete notice;
@@ -200,6 +204,11 @@ bool obs_module_load(void)
 void obs_module_post_load(void)
 {
 	Http::Start(Settings::CacheDir());
+
+	/* DLLs that an install during the last run moved aside */
+	const QString portable = PortablePluginsDir();
+	if (!portable.isEmpty())
+		ZipInstall::RemoveOldFiles(portable);
 
 	menuAction = static_cast<QAction *>(obs_frontend_add_tools_menu_qaction(obs_module_text("Menu")));
 	menuAction->setIcon(NestIcon());

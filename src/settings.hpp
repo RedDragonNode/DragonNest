@@ -33,6 +33,11 @@ QString Topic();
 bool CheckOnStart();
 void SetCheckOnStart(bool on);
 
+/* May DragonNest download and install plugin ZIPs itself? Off until the user
+ * allows it; only offered in a portable OBS. */
+bool AutoInstall();
+void SetAutoInstall(bool on);
+
 /* Seconds since the epoch of the last finished check with GitHub, 0 = never */
 qint64 LastCheck();
 void SetLastCheck(qint64 secs);
@@ -44,5 +49,7 @@ void SetNotified(const QJsonObject &obj);
 
 /* Directory for cached GitHub answers */
 QString CacheDir();
+/* Directory for a downloaded ZIP while it is being installed */
+QString UpdateDir();
 
 } // namespace Settings

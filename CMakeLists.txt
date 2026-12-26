@@ -21,7 +21,10 @@ target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE OBS::obs-frontend-api)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Core)
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE Qt6::Core Qt6::Widgets)
-set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
+set_target_properties(
+  ${CMAKE_PROJECT_NAME}
+  PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON
+)
 
 # libcurl ships with OBS (bin/64bit/libcurl.dll); used for read-only HTTPS GETs
 find_package(CURL REQUIRED)
@@ -50,8 +53,12 @@ target_sources(
     src/markdown-view.hpp
     src/nest-dialog.cpp
     src/nest-dialog.hpp
+    src/obs-restart.cpp
+    src/obs-restart.hpp
     src/settings.cpp
     src/settings.hpp
+    src/zip-install.cpp
+    src/zip-install.hpp
 )
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})

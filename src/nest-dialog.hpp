@@ -19,8 +19,10 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #pragma once
 
 #include <QDialog>
+#include <QHash>
 #include <QSet>
 
+class QFrame;
 class QCheckBox;
 class QLabel;
 class QPushButton;
@@ -29,6 +31,7 @@ class QTreeWidget;
 class MarkdownView;
 class BannerView;
 struct PluginEntry;
+struct ReleaseAsset;
 
 /* Tools -> DragonNest: the list of Dragon plugins, and for the selected one
  * its README and its releases */
@@ -47,6 +50,11 @@ private:
 	void ShowReadme(const PluginEntry &p);
 	void ShowReleases(const PluginEntry &p);
 	void UpdateDownloadButton(const PluginEntry &p);
+	bool PortableHint();
+	bool CanInstall(const PluginEntry &p, const ReleaseAsset *asset) const;
+	void InstallCurrent();
+	void AskRestart(const QString &id);
+	void InstallDone(const QString &id, const QString &version, const QString &error);
 	QString SelectedId() const;
 
 	QTreeWidget *list = nullptr;
@@ -56,6 +64,10 @@ private:
 	QLabel *infoLabel = nullptr;
 	QPushButton *downloadButton = nullptr;
 	QString downloadUrl;
+	QFrame *installBox = nullptr; /* only in a portable OBS */
+	QCheckBox *autoInstall = nullptr;
+	QString installing;                  /* id of the plugin being installed */
+	QHash<QString, QString> needRestart; /* id -> version installed, OBS still runs the old one */
 	QPushButton *repoButton = nullptr;
 	QPushButton *releasesButton = nullptr;
 	QTabWidget *tabs = nullptr;

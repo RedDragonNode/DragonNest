@@ -19,21 +19,33 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "nest-dialog.hpp"
 
 #include "catalog.hpp"
+#include "http-cache.hpp"
+#include "installed.hpp"
 #include "markdown-view.hpp"
+#include "obs-restart.hpp"
 #include "plugin-art.hpp"
 #include "settings.hpp"
 #include "version.hpp"
+#include "zip-install.hpp"
 
 #include <obs-module.h>
 #include <plugin-support.h>
 
 #include <QCheckBox>
+#include <QClipboard>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFrame>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
+#include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSplitter>
@@ -88,6 +100,39 @@ QString NotesMarkdown(const QString &body)
 	return s;
 }
 
+/* The Windows file of a release. An installer (.exe/.msi) comes before a .zip
+ * (the other way round for a portable OBS, where a .zip is simpler),
+ * and a name that says "windows"/"win64"/"x64" before one that does not.
+ * Files for macOS or Linux never count. Null if there is none. */
+const ReleaseAsset *WindowsAsset(const ReleaseInfo &r, bool preferZip)
+{
+	auto isInstaller = [](const QString &n) {
+		return n.endsWith(QStringLiteral(".exe")) || n.endsWith(QStringLiteral(".msi"));
+	};
+	auto isZip = [](const QString &n) {
+		return n.endsWith(QStringLiteral(".zip"));
+	};
+	auto isWindows = [](const QString &n) {
+		return n.contains(QStringLiteral("windows")) || n.contains(QStringLiteral("win64")) ||
+		       n.contains(QStringLiteral("win-")) || n.contains(QStringLiteral("x64"));
+	};
+	auto isOtherOs = [](const QString &n) {
+		return n.contains(QStringLiteral("mac")) || n.contains(QStringLiteral("linux")) ||
+		       n.contains(QStringLiteral("ubuntu"));
+	};
+	const std::function<bool(const QString &)> passes[] = {
+		[&](const QString &n) { return (preferZip ? isZip(n) : isInstaller(n)) && isWindows(n); },
+		[&](const QString &n) { return (preferZip ? isInstaller(n) : isZip(n)) && isWindows(n); },
+		[&](const QString &n) { return (preferZip ? isZip(n) : isInstaller(n)) && !isOtherOs(n); },
+		[&](const QString &n) { return (preferZip ? isInstaller(n) : isZip(n)) && !isOtherOs(n); },
+	};
+	for (const auto &pass : passes)
+		for (const ReleaseAsset &a : r.assets)
+			if (pass(a.name.toLower()))
+				return &a;
+	return nullptr;
+}
+
 } // namespace
 
 NestDialog::NestDialog(QWidget *parent) : QDialog(parent)
@@ -126,9 +171,19 @@ NestDialog::NestDialog(QWidget *parent) : QDialog(parent)
 
 	downloadButton = new QPushButton(this);
 	connect(downloadButton, &QPushButton::clicked, this, [this]() {
-		/* Opens the file in the browser; DragonNest itself downloads nothing */
+		const PluginEntry *p = Catalog::Instance()->Find(current);
+		const ReleaseInfo *latest = p ? p->Latest() : nullptr;
+		if (latest && needRestart.value(p->id) == CleanVersion(latest->tag)) {
+			AskRestart(p->id);
+			return;
+		}
+		if (latest && CanInstall(*p, WindowsAsset(*latest, true))) {
+			InstallCurrent();
+			return;
+		}
+		/* Without the user's permission: the browser does the download */
 		const QUrl url(downloadUrl);
-		if (url.scheme() == QStringLiteral("https"))
+		if (url.scheme() == QStringLiteral("https") && PortableHint())
 			QDesktopServices::openUrl(url);
 	});
 
@@ -146,6 +201,34 @@ NestDialog::NestDialog(QWidget *parent) : QDialog(parent)
 		if (p && p->onGitHub)
 			QDesktopServices::openUrl(QUrl(p->repoUrl + QStringLiteral("/releases")));
 	});
+
+	/* The permission to install, in a frame of its own so nobody misses it.
+	 * Only for a portable OBS: a normal one has the installer. */
+	if (!PortablePluginsDir().isEmpty()) {
+		installBox = new QFrame(this);
+		installBox->setObjectName(QStringLiteral("dragonnestInstall"));
+		installBox->setStyleSheet(
+			QStringLiteral("QFrame#dragonnestInstall { border: 2px solid #D92E45; border-radius: 6px;"
+				       " background: rgba(217, 46, 69, 40); }"));
+		autoInstall = new QCheckBox(T("Install.Allow"), installBox);
+		QFont bold = autoInstall->font();
+		bold.setBold(true);
+		bold.setPointSizeF(bold.pointSizeF() * 1.1);
+		autoInstall->setFont(bold);
+		autoInstall->setChecked(Settings::AutoInstall());
+		auto *boxLayout = new QHBoxLayout(installBox);
+		boxLayout->setContentsMargins(10, 8, 10, 8);
+		boxLayout->addWidget(autoInstall, 1);
+		const QString info =
+			T("Install.Info").arg(QDir::toNativeSeparators(PortablePluginsDir()).toHtmlEscaped());
+		installBox->setToolTip(info);
+		autoInstall->setToolTip(info);
+		connect(autoInstall, &QCheckBox::toggled, this, [this](bool on) {
+			Settings::SetAutoInstall(on);
+			if (const PluginEntry *p = Catalog::Instance()->Find(current))
+				UpdateDownloadButton(*p);
+		});
+	}
 
 	readmeView = new MarkdownView(this);
 	releasesView = new MarkdownView(this);
@@ -172,6 +255,8 @@ NestDialog::NestDialog(QWidget *parent) : QDialog(parent)
 	detailLayout->addWidget(banner);
 	detailLayout->addLayout(titleRow);
 	detailLayout->addLayout(buttons);
+	if (installBox)
+		detailLayout->addWidget(installBox);
 	detailLayout->addWidget(tabs, 1);
 
 	auto *splitter = new QSplitter(Qt::Horizontal, this);
@@ -266,7 +351,7 @@ void NestDialog::Rebuild()
 					  : QStringLiteral("–"));
 		const ReleaseInfo *latest = p.Latest();
 		item->setText(ColGitHub, latest ? CleanVersion(latest->tag) : QStringLiteral("–"));
-		item->setText(ColStatus, StatusText(p));
+		item->setText(ColStatus, needRestart.contains(p.id) ? T("Status.Restart") : StatusText(p));
 		for (int c = 0; c < 4; c++)
 			item->setTextAlignment(c, Qt::AlignCenter);
 		item->setSizeHint(ColName, QSize(0, 36));
@@ -329,7 +414,6 @@ void NestDialog::ShowPlugin(const QString &id)
 	const PluginEntry *p = Catalog::Instance()->Find(id);
 	if (!p)
 		return;
-	const bool changed = id != current;
 	current = id;
 
 	nameLabel->setText(p->name);
@@ -356,44 +440,159 @@ void NestDialog::ShowPlugin(const QString &id)
 	releasesButton->setEnabled(p->onGitHub);
 	UpdateDownloadButton(*p);
 
-	ShowReadme(*p);
-	ShowReleases(*p);
-	if (changed && p->onGitHub && !readmeAsked.contains(id)) {
+	if (p->onGitHub && !readmeAsked.contains(id)) {
 		readmeAsked.insert(id);
 		Catalog::Instance()->FetchReadme(id, true);
 	}
+	ShowReadme(*p);
+	ShowReleases(*p);
 }
 
-/* The Windows file of a release. An installer (.exe/.msi) comes before a .zip,
- * and a name that says "windows"/"win64"/"x64" before one that does not.
- * Files for macOS or Linux never count. Null if there is none. */
-static const ReleaseAsset *WindowsAsset(const ReleaseInfo &r)
+/* May and can DragonNest install this file itself? Only a ZIP of the owner's
+ * own repository for which GitHub names size and checksum. */
+bool NestDialog::CanInstall(const PluginEntry &p, const ReleaseAsset *asset) const
 {
-	auto isInstaller = [](const QString &n) {
-		return n.endsWith(QStringLiteral(".exe")) || n.endsWith(QStringLiteral(".msi"));
-	};
-	auto isZip = [](const QString &n) {
-		return n.endsWith(QStringLiteral(".zip"));
-	};
-	auto isWindows = [](const QString &n) {
-		return n.contains(QStringLiteral("windows")) || n.contains(QStringLiteral("win64")) ||
-		       n.contains(QStringLiteral("win-")) || n.contains(QStringLiteral("x64"));
-	};
-	auto isOtherOs = [](const QString &n) {
-		return n.contains(QStringLiteral("mac")) || n.contains(QStringLiteral("linux")) ||
-		       n.contains(QStringLiteral("ubuntu"));
-	};
-	const std::function<bool(const QString &)> passes[] = {
-		[&](const QString &n) { return isInstaller(n) && isWindows(n); },
-		[&](const QString &n) { return isZip(n) && isWindows(n); },
-		[&](const QString &n) { return isInstaller(n) && !isOtherOs(n); },
-		[&](const QString &n) { return isZip(n) && !isOtherOs(n); },
-	};
-	for (const auto &pass : passes)
-		for (const ReleaseAsset &a : r.assets)
-			if (pass(a.name.toLower()))
-				return &a;
-	return nullptr;
+	if (!autoInstall || !autoInstall->isChecked() || !asset)
+		return false;
+	const QString prefix =
+		QStringLiteral("https://github.com/%1/%2/releases/download/").arg(Settings::Owner(), p.repoName);
+	return asset->name.endsWith(QStringLiteral(".zip"), Qt::CaseInsensitive) &&
+	       asset->url.startsWith(prefix, Qt::CaseInsensitive) && asset->sha256.size() == 64 && asset->size > 0 &&
+	       asset->size <= 200 * 1024 * 1024 && !LoadedFromElsewhere(p.id, PortablePluginsDir());
+}
+
+/* Download, check, unpack: all on the worker thread */
+void NestDialog::InstallCurrent()
+{
+	const PluginEntry *p = Catalog::Instance()->Find(current);
+	const ReleaseInfo *latest = p ? p->Latest() : nullptr;
+	const ReleaseAsset *found = latest ? WindowsAsset(*latest, true) : nullptr;
+	if (!found || !installing.isEmpty())
+		return;
+	const ReleaseAsset asset = *found;
+	const QString id = p->id;
+	const QString version = CleanVersion(latest->tag);
+	const QString pluginsDir = PortablePluginsDir();
+	const QString updateDir = Settings::UpdateDir();
+	installing = id;
+	UpdateDownloadButton(*p);
+
+	QPointer<NestDialog> self(this);
+	Http::Post([self, asset, id, version, pluginsDir, updateDir]() {
+		QString error;
+		const Http::Result r = Http::Download(asset.url, asset.size);
+		if (!r.ok) {
+			error = r.error;
+		} else if (r.body.size() != asset.size ||
+			   QString::fromLatin1(QCryptographicHash::hash(r.body, QCryptographicHash::Sha256).toHex()) !=
+				   asset.sha256) {
+			error = QStringLiteral("SHA-256 mismatch");
+		} else {
+			const QString zip = QDir(updateDir).filePath(QStringLiteral("download.zip"));
+			QFile f(zip);
+			if (!f.open(QIODevice::WriteOnly) || f.write(r.body) != r.body.size() || !f.flush()) {
+				error = QStringLiteral("cannot write ") + zip;
+			} else {
+				f.close();
+				ZipInstall::Install(zip, id, pluginsDir,
+						    QDir(updateDir).filePath(QStringLiteral("unpacked")), &error);
+			}
+			f.close();
+			QFile::remove(zip);
+		}
+		if (error.isEmpty())
+			obs_log(LOG_INFO, "installed %s %s into %s", id.toUtf8().constData(),
+				version.toUtf8().constData(), pluginsDir.toUtf8().constData());
+		else
+			obs_log(LOG_WARNING, "installing %s %s failed: %s", id.toUtf8().constData(),
+				version.toUtf8().constData(), error.toUtf8().constData());
+		QMetaObject::invokeMethod(
+			qApp,
+			[self, id, version, error]() {
+				if (self)
+					self->InstallDone(id, version, error);
+			},
+			Qt::QueuedConnection);
+	});
+}
+
+void NestDialog::InstallDone(const QString &id, const QString &version, const QString &error)
+{
+	installing.clear();
+	if (error.isEmpty())
+		needRestart.insert(id, version);
+	Rebuild();
+	if (error.isEmpty()) {
+		AskRestart(id);
+		return;
+	}
+	const PluginEntry *p = Catalog::Instance()->Find(id);
+	auto *box = new QMessageBox(QMessageBox::Warning, T("Dialog.Title"),
+				    T("Install.Failed").arg(p ? p->name : id, error), QMessageBox::Ok, this);
+	box->setAttribute(Qt::WA_DeleteOnClose);
+	box->setTextFormat(Qt::PlainText);
+	box->open();
+}
+
+/* The new version is in place; it runs after a restart. While something is
+ * live or recording, DragonNest does not offer to close OBS. */
+void NestDialog::AskRestart(const QString &id)
+{
+	const PluginEntry *p = Catalog::Instance()->Find(id);
+	const QString done = T("Install.Done").arg(p ? p->name : id, needRestart.value(id));
+	auto *box = new QMessageBox(this);
+	box->setAttribute(Qt::WA_DeleteOnClose);
+	box->setWindowTitle(T("Dialog.Title"));
+	box->setTextFormat(Qt::PlainText);
+	if (ObsRestart::OutputActive()) {
+		box->setIcon(QMessageBox::Information);
+		box->setText(done + QStringLiteral("\n\n") + T("Restart.Active"));
+		box->addButton(QMessageBox::Ok);
+	} else {
+		box->setIcon(QMessageBox::Question);
+		box->setText(done + QStringLiteral("\n\n") + T("Restart.Ask"));
+		QPushButton *now = box->addButton(T("Restart.Now"), QMessageBox::AcceptRole);
+		box->addButton(T("Notice.Later"), QMessageBox::RejectRole);
+		box->setDefaultButton(now);
+		connect(now, &QPushButton::clicked, this, [this, id]() {
+			/* Something may have gone live while the question was open */
+			if (ObsRestart::OutputActive())
+				AskRestart(id);
+			else
+				ObsRestart::Request();
+		});
+	}
+	box->open();
+}
+
+/* In a portable OBS the plugins folder is not the usual one: say where the
+ * download belongs and offer to copy the folder. False when the user cancels. */
+bool NestDialog::PortableHint()
+{
+	const QString plugins = PortablePluginsDir();
+	const QString file = QUrl(downloadUrl).path().toLower();
+	const bool zip = file.endsWith(QStringLiteral(".zip"));
+	const bool installer = file.endsWith(QStringLiteral(".exe")) || file.endsWith(QStringLiteral(".msi"));
+	if (plugins.isEmpty() || !(zip || installer))
+		return true;
+
+	/* The installer wants the plugin's own folder, the ZIP contains it */
+	const QString folder = QDir::toNativeSeparators(zip ? plugins : plugins + QLatin1Char('/') + current);
+	QMessageBox box(this);
+	box.setIcon(QMessageBox::Information);
+	box.setWindowTitle(T("Portable.Title"));
+	box.setTextFormat(Qt::PlainText);
+	box.setText(zip ? T("Portable.Zip").arg(current) : T("Portable.Installer"));
+	box.setInformativeText(folder);
+	box.setTextInteractionFlags(Qt::TextSelectableByMouse);
+	QPushButton *copy = box.addButton(T("Portable.CopyAndDownload"), QMessageBox::AcceptRole);
+	QPushButton *plain = box.addButton(T("Portable.Download"), QMessageBox::AcceptRole);
+	box.addButton(T("Portable.Cancel"), QMessageBox::RejectRole);
+	box.setDefaultButton(copy);
+	box.exec();
+	if (box.clickedButton() == copy)
+		QGuiApplication::clipboard()->setText(folder);
+	return box.clickedButton() == copy || box.clickedButton() == plain;
 }
 
 void NestDialog::UpdateDownloadButton(const PluginEntry &p)
@@ -404,10 +603,30 @@ void NestDialog::UpdateDownloadButton(const PluginEntry &p)
 		downloadButton->hide();
 		return;
 	}
-	const ReleaseAsset *asset = WindowsAsset(*latest);
+	const ReleaseAsset *asset = WindowsAsset(*latest, !PortablePluginsDir().isEmpty());
+	const QString version = CleanVersion(latest->tag);
+	downloadButton->setEnabled(installing.isEmpty());
+	if (installing == p.id) {
+		downloadButton->setText(T("Install.Running"));
+		downloadButton->setToolTip(QString());
+		downloadButton->show();
+		return;
+	}
+	if (needRestart.value(p.id) == version) {
+		downloadButton->setText(T("Install.Restart").arg(version));
+		downloadButton->setToolTip(QString());
+		downloadButton->show();
+		return;
+	}
 	/* Without a Windows file, the release page is the next best thing */
 	downloadUrl = asset ? asset->url : latest->url;
-	const QString version = CleanVersion(latest->tag);
+	if (CanInstall(p, asset)) {
+		downloadButton->setText(p.HasUpdate() ? T("Install.Update").arg(version)
+						      : T("Install.New").arg(version));
+		downloadButton->setToolTip(T("Install.ButtonHint").arg(asset->name));
+		downloadButton->show();
+		return;
+	}
 	downloadButton->setText(p.HasUpdate() ? T("Button.DownloadUpdate").arg(version)
 					      : T("Button.Download").arg(version));
 	downloadButton->setToolTip(asset ? T("Button.DownloadHint").arg(asset->name) : T("Button.DownloadPageHint"));

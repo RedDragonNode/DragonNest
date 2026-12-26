@@ -92,6 +92,16 @@ void SetCheckOnStart(bool on)
 	Set("check_on_start", on);
 }
 
+bool AutoInstall()
+{
+	return Load().value(QStringLiteral("auto_install")).toBool(false);
+}
+
+void SetAutoInstall(bool on)
+{
+	Set("auto_install", on);
+}
+
 qint64 LastCheck()
 {
 	return (qint64)Load().value(QStringLiteral("last_check")).toDouble(0);
@@ -115,6 +125,14 @@ void SetNotified(const QJsonObject &obj)
 QString CacheDir()
 {
 	const QString dir = QDir(ConfigDir()).filePath(QStringLiteral("cache"));
+	QDir().mkpath(dir);
+	return dir;
+}
+
+QString UpdateDir()
+{
+	/* Absolute: in a portable OBS the config path is relative */
+	const QString dir = QDir::cleanPath(QDir(ConfigDir()).absoluteFilePath(QStringLiteral("update")));
 	QDir().mkpath(dir);
 	return dir;
 }

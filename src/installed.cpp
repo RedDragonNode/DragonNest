@@ -20,6 +20,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include <obs-module.h>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 
@@ -139,4 +140,28 @@ QList<InstalledPlugin> FindInstalledPlugins(const QStringList &knownIds)
 		data.known.append(id.toLower());
 	obs_enum_modules(EnumModule, &data);
 	return data.found;
+}
+
+QString PortablePluginsDir()
+{
+	/* obs64.exe is in <OBS>/bin/64bit */
+	const QString root = QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../.."));
+	char *path = obs_module_config_path("");
+	/* In portable mode this path can be relative to the working directory */
+	const QString config = QDir::cleanPath(QFileInfo(QString::fromUtf8(path)).absoluteFilePath());
+	bfree(path);
+	const QString prefix = root.endsWith(QLatin1Char('/')) ? root : root + QLatin1Char('/');
+	if (!config.startsWith(prefix, Qt::CaseInsensitive))
+		return {};
+	return prefix + QStringLiteral("plugins");
+}
+
+bool LoadedFromElsewhere(const QString &id, const QString &pluginsDir)
+{
+	obs_module_t *module = obs_get_module(id.toUtf8().constData());
+	if (!module)
+		return false;
+	const QFileInfo dll(QString::fromUtf8(obs_get_module_binary_path(module)));
+	const QString dir = QDir::cleanPath(QFileInfo(dll.absoluteFilePath()).path());
+	return dir.compare(QDir::cleanPath(pluginsDir + QLatin1Char('/') + id), Qt::CaseInsensitive) != 0;
 }

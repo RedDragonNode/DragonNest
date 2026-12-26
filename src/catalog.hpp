@@ -26,8 +26,9 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 struct ReleaseAsset {
 	QString name;
-	QString url; /* browser_download_url: opened in the browser only */
+	QString url; /* browser_download_url */
 	qint64 size = 0;
+	QString sha256; /* hex, from GitHub's "digest"; empty if it has none */
 };
 
 struct ReleaseInfo {

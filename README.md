@@ -14,15 +14,19 @@ Open **Tools → DragonNest**.
 - **News**: it marks updates for installed plugins and new Dragon plugins. The Tools menu entry shows a count, for example "DragonNest (2 new)". After the automatic check at startup, a small notice tells you about each new finding once.
 - **README and Releases**: click a plugin to see its README and its releases, meaning versions with their notes and links to the downloads on GitHub.
 
-- **Download update**: for a plugin with an update (or a new one), this button opens the newest release's Windows file (`.zip`, `.exe` or `.msi`) in your web browser. Without such a file it opens the release page. You then install it as usual and restart OBS.
+- **Download update**: for a plugin with an update (or a new one), this button opens the newest release's Windows file (`.zip`, `.exe` or `.msi`) in your web browser. Without such a file it opens the release page. You then install it as usual and restart OBS. In a portable OBS, the button opens the `.zip` instead of the installer; DragonNest first shows the folder it belongs in and can copy that path to the clipboard.
 
-DragonNest **downloads nothing and installs nothing** itself. Every download link, the button included, opens in your web browser, and your browser does the download.
+By default DragonNest **downloads nothing and installs nothing** itself. Every download link, the button included, opens in your web browser, and your browser does the download.
+
+### Installing from DragonNest (portable OBS only)
+
+In a portable OBS, the window shows the checkbox **DragonNest may download and install plugins itself**. It is off until you tick it. With it, the button becomes **Install update**: after your click, DragonNest downloads the release's ZIP from GitHub, checks it against the SHA-256 checksum GitHub publishes for the file, and unpacks it into `<OBS folder>\plugins\<plugin>`. If anything fails, the version you had stays in place. Then it asks whether to restart OBS; while something is streaming or recording it does not offer that. Nothing is ever installed without a click.
 
 ## Privacy: what DragonNest sends
 
 DragonNest only **reads** public data from GitHub. It sends no telemetry, no identifier, no statistics, and it has no server of its own.
 
-- Requests are anonymous HTTPS `GET`s to `api.github.com` and `raw.githubusercontent.com` only. Other hosts are refused in the code.
+- Requests are anonymous HTTPS `GET`s to `api.github.com` and `raw.githubusercontent.com` only. If you allow DragonNest to install plugins, the download itself also uses `github.com` and GitHub's file hosts `release-assets.githubusercontent.com` and `objects.githubusercontent.com`. Other hosts are refused in the code.
 - There is no login, no token and no cookie. The only header that is not about the content is the User-Agent `DragonNest`, because GitHub's API requires one. The User-Agent is the same for everybody.
 - **Be aware:** like any connection to a server, every request technically reveals your IP address to GitHub. GitHub's privacy statement applies to that.
 - READMEs are shown without pictures. An image becomes a link that you can open in your browser, so no image host learns about you.
@@ -33,6 +37,7 @@ DragonNest only **reads** public data from GitHub. It sends no telemetry, no ide
 - At OBS startup, at most once a day, about 15 seconds after OBS has loaded. You can turn this off in the DragonNest window ("Look for news at startup").
 - When you click **Check now**.
 - When you open a plugin's README for the first time while the window is open.
+- When you click **Install update** or **Install** (only if you allowed it).
 
 Answers are cached in `plugin_config/dragonnest/cache` with their ETag. The next request asks "has it changed?" (`If-None-Match`), and an unchanged answer does not count against GitHub's limit of 60 requests per hour. A check takes one request for the repository list plus one per Dragon plugin. When the limit is reached, DragonNest shows the cached data and the time when checking is possible again.
 

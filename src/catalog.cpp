@@ -99,6 +99,9 @@ QList<ReleaseInfo> ParseReleases(const QByteArray &json)
 			asset.name = ao.value(QStringLiteral("name")).toString();
 			asset.url = ao.value(QStringLiteral("browser_download_url")).toString();
 			asset.size = (qint64)ao.value(QStringLiteral("size")).toDouble();
+			const QString digest = ao.value(QStringLiteral("digest")).toString();
+			if (digest.startsWith(QStringLiteral("sha256:")))
+				asset.sha256 = digest.mid(7).toLower();
 			r.assets.append(asset);
 		}
 		list.append(r);

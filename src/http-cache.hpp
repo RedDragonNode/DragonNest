@@ -25,6 +25,8 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 /* Read-only HTTPS GETs to GitHub, with an on-disk cache.
  *
  * - Only GET, only https, only api.github.com and raw.githubusercontent.com.
+ *   Download() alone also uses github.com and the host GitHub keeps release
+ *   files on; it only runs when the user has allowed DragonNest to install.
  * - No cookies, no login, no token, no identifier: the only header that is
  *   not about the content is the User-Agent "DragonNest", which GitHub's API
  *   requires.
@@ -48,10 +50,14 @@ void Start(const QString &cacheDir);
 /* Aborts a running request and stops the worker; waits for it */
 void Stop();
 
-/* Runs fn on the worker thread. fn may call Get(). */
+/* Runs fn on the worker thread. fn may call Get() and Download(). */
 void Post(std::function<void()> fn);
 
 /* Worker thread only: GET with ETag. With network == false, the cache only. */
 Result Get(const QString &url, bool network = true);
+
+/* Worker thread only: a release file, not cached. Follows GitHub's redirect to
+ * its own file host and to no other. Fails if it is larger than maxBytes. */
+Result Download(const QString &url, qint64 maxBytes);
 
 } // namespace Http

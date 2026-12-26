@@ -53,6 +53,16 @@ bool Allowed(const QUrl &url)
 	return host == QStringLiteral("api.github.com") || host == QStringLiteral("raw.githubusercontent.com");
 }
 
+/* Release files: github.com redirects to one of its two file hosts */
+bool AllowedDownload(const QUrl &url)
+{
+	const QString host = url.host().toLower();
+	return url.scheme() == QStringLiteral("https") &&
+	       (host == QStringLiteral("github.com") ||
+		host == QStringLiteral("release-assets.githubusercontent.com") ||
+		host == QStringLiteral("objects.githubusercontent.com"));
+}
+
 QString CacheBase(const QString &url)
 {
 	const QByteArray hash = QCryptographicHash::hash(url.toUtf8(), QCryptographicHash::Sha1).toHex();
@@ -74,6 +84,21 @@ void WriteFile(const QString &path, const QByteArray &data)
 		return;
 	f.write(data);
 	f.commit();
+}
+
+struct FileBody {
+	QByteArray data;
+	qint64 max = 0;
+};
+
+size_t OnFileBody(char *ptr, size_t size, size_t nmemb, void *userdata)
+{
+	auto *body = static_cast<FileBody *>(userdata);
+	const size_t n = size * nmemb;
+	if (body->data.size() + (qint64)n > body->max)
+		return 0;
+	body->data.append(ptr, (qsizetype)n);
+	return n;
 }
 
 struct Headers {
@@ -115,6 +140,22 @@ size_t OnHeader(char *buffer, size_t size, size_t nitems, void *userdata)
 int OnProgress(void *, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
 {
 	return stopping ? 1 : 0;
+}
+
+/* The same for every request: HTTPS only, no redirects, no identifier */
+void SetCommonOptions(CURL *curl)
+{
+	curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
+	curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
+	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, "DragonNest");
+	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, OnProgress);
+#ifdef CURLSSLOPT_NATIVE_CA
+	curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);
+#endif
 }
 
 void Run()
@@ -222,24 +263,14 @@ Result Get(const QString &url, bool network)
 
 	const QByteArray urlUtf8 = qurl.toString(QUrl::FullyEncoded).toUtf8();
 	curl_easy_setopt(curl, CURLOPT_URL, urlUtf8.constData());
-	curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
-	curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
-	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
-	curl_easy_setopt(curl, CURLOPT_USERAGENT, "DragonNest");
+	SetCommonOptions(curl);
 	curl_easy_setopt(curl, CURLOPT_HTTPHEADER, list);
 	curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
-	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
-	curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
 	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, OnBody);
 	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
 	curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, OnHeader);
 	curl_easy_setopt(curl, CURLOPT_HEADERDATA, &headers);
-	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, OnProgress);
-#ifdef CURLSSLOPT_NATIVE_CA
-	curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);
-#endif
 
 	const CURLcode code = curl_easy_perform(curl);
 	long status = 0;
@@ -283,6 +314,60 @@ Result Get(const QString &url, bool network)
 		return r;
 	}
 	useCache();
+	return r;
+}
+
+Result Download(const QString &url, qint64 maxBytes)
+{
+	Result r;
+	QByteArray next = QUrl(url).toString(QUrl::FullyEncoded).toUtf8();
+	for (int hop = 0; hop < 4; hop++) {
+		const QUrl qurl = QUrl::fromEncoded(next);
+		if (!AllowedDownload(qurl)) {
+			r.error = QStringLiteral("blocked URL");
+			obs_log(LOG_WARNING, "refusing download from %s", qurl.host().toUtf8().constData());
+			return r;
+		}
+		CURL *curl = stopping ? nullptr : curl_easy_init();
+		if (!curl) {
+			r.error = QStringLiteral("curl");
+			return r;
+		}
+		FileBody body;
+		body.max = maxBytes;
+		SetCommonOptions(curl);
+		curl_easy_setopt(curl, CURLOPT_URL, next.constData());
+		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, OnFileBody);
+		curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+		/* No fixed limit for slow lines, but give up when nothing comes */
+		curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 100L);
+		curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 30L);
+
+		const CURLcode code = curl_easy_perform(curl);
+		long status = 0;
+		char *redirect = nullptr;
+		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+		curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &redirect);
+		next = redirect ? QByteArray(redirect) : QByteArray();
+		curl_easy_cleanup(curl);
+
+		r.status = status;
+		if (code != CURLE_OK) {
+			r.error = QString::fromUtf8(curl_easy_strerror(code));
+			return r;
+		}
+		if (status == 200) {
+			r.ok = true;
+			r.fromNetwork = true;
+			r.body = body.data;
+			return r;
+		}
+		if (next.isEmpty()) {
+			r.error = QStringLiteral("HTTP %1").arg(status);
+			return r;
+		}
+	}
+	r.error = QStringLiteral("too many redirects");
 	return r;
 }
 

@@ -49,3 +49,12 @@ inline const QStringList &BannerNames()
  * or its name is one of knownIds (repositories found on GitHub).
  * Only reads what OBS and the DLL files already have; main thread only. */
 QList<InstalledPlugin> FindInstalledPlugins(const QStringList &knownIds);
+
+/* The plugins folder of a portable OBS ("D:/OBS/plugins"), empty when this OBS
+ * is a normal install. A portable OBS keeps its settings in its own folder,
+ * whether portable_mode.txt or --portable made it portable. */
+QString PortablePluginsDir();
+
+/* True when OBS loaded this plugin from somewhere else than <pluginsDir>/<id>,
+ * for example from the old obs-plugins folder */
+bool LoadedFromElsewhere(const QString &id, const QString &pluginsDir);
