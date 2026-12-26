@@ -6,6 +6,12 @@ DragonNest shows all Dragon plugins by RedDragonNode in one place, inside OBS St
 
 > Unofficial third-party plugin by RedDragonNode. It is not made or endorsed by the OBS Project.
 
+**[⬇ Download](https://github.com/RedDragonNode/DragonNest/releases/latest)** · [Report a bug or share an idea](https://github.com/RedDragonNode/DragonNest/issues/new/choose)
+
+![The DragonNest window: the list of Dragon plugins with versions and status, and the selected plugin's banner, buttons and README](media/screenshots/window.png)
+
+*DragonNest in a portable OBS: an update for DragonStems is ready to install.*
+
 ## What it does
 
 Open **Tools → DragonNest**.
@@ -21,6 +27,18 @@ By default DragonNest **downloads nothing and installs nothing** itself. Every d
 ### Installing from DragonNest (portable OBS only)
 
 In a portable OBS, the window shows the checkbox **DragonNest may download and install plugins itself**. It is off until you tick it. With it, the button becomes **Install update**: after your click, DragonNest downloads the release's ZIP from GitHub, checks it against the SHA-256 checksum GitHub publishes for the file, and unpacks it into `<OBS folder>\plugins\<plugin>`. If anything fails, the version you had stays in place. Then it asks whether to restart OBS; while something is streaming or recording it does not offer that. Nothing is ever installed without a click.
+
+## The Dragon plugins
+
+All of them are free, open source (GPL v2 or later) and made for OBS Studio 33 on Windows. Each one works on its own.
+
+| Plugin | What it does |
+| --- | --- |
+| [DragonCam](https://github.com/RedDragonNode/DragonCam) | Your Android phone as camera and microphone in OBS, over Wi-Fi or USB |
+| [DragonCast](https://github.com/RedDragonNode/dragoncast) | Stream to Twitch, YouTube, Kick and any RTMP/SRT server at once, with vertical canvases and multi-chat |
+| [DragonDock](https://github.com/RedDragonNode/DragonDock) | Save and switch dock layouts, snap docks into place, scenes dock with folders |
+| [DragonNest](https://github.com/RedDragonNode/DragonNest) | This plugin: all Dragon plugins and their updates in one place |
+| [DragonStems](https://github.com/RedDragonNode/DragonStems) | Record every audio and video source into its own file, in sync |
 
 ## Privacy: what DragonNest sends
 
@@ -53,7 +71,7 @@ Every Dragon plugin can have an icon and a banner. DragonNest shows the icon in 
 
 - Put `icon.svg` (or `icon.png`, square) and `banner.png` (or `banner.svg`, 1200 × 240, 5:1) into the plugin's `data` folder, which is installed with it, and into the repository's `data` folder.
 - A plugin without an icon gets a plain grey egg. A plugin without a banner gets a drawn one with its icon, name and the first sentence of its description.
-- DragonNest's own artwork: `data/icon.svg`, `data/banner.png` (made from `media/banner.svg`), and for GitHub and the forum `media/icon-512.png` and `media/banner-2400.png`.
+- DragonNest's own artwork: `data/icon.svg`, `data/banner.png` (made from `media/banner.svg`), and for GitHub, Ko-fi and social media `media/icon-512.png` and `media/banner-2400.png`.
 
 ## Installation
 
@@ -65,6 +83,14 @@ Download the newest release from [Releases](https://github.com/RedDragonNode/Dra
 
 - Normal install: `C:\ProgramData\obs-studio\plugins\dragonnest\` (`dragonnest.dll` and `data\`)
 - Portable OBS: `<OBS>\plugins\dragonnest\`
+
+## Problems and ideas
+
+Found a bug or have an idea? Please open an [issue](https://github.com/RedDragonNode/DragonNest/issues/new/choose), in English or German. There is a form for bugs and one for ideas. For a bug, these help a lot:
+
+- the versions of DragonNest (at the bottom of its window) and OBS Studio,
+- whether your OBS is a normal install or portable,
+- the OBS log (**Help → Log Files → Upload Current Log File**).
 
 ## For other Dragon plugins
 

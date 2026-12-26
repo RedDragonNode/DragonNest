@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Problem with another Dragon plugin
+    url: https://github.com/RedDragonNode/DragonNest#the-dragon-plugins
+    about: DragonCam, DragonCast, DragonDock and DragonStems have their own repositories. Please report their bugs there.
