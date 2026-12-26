@@ -282,6 +282,10 @@ void Catalog::Merge(const QByteArray &reposJson, const QHash<QString, QByteArray
 			list.append(e);
 			it = list.end() - 1;
 		}
+		/* A module without a display name only has its file name, all lower
+		 * case: the repository's spelling looks better */
+		if (it->name == id)
+			it->name = r.name;
 		it->onGitHub = true;
 		it->repoName = r.name;
 		it->repoUrl = r.url;

@@ -74,6 +74,14 @@ QString StripImages(const QString &markdown, const QString &imageWord)
 	return s;
 }
 
+QString DropLeadingBanner(const QString &markdown)
+{
+	static const QRegularExpression banner(QStringLiteral(R"(\A\s*!\[[^\]]*\]\([^)]*banner[^)]*\)\s*)"),
+					       QRegularExpression::CaseInsensitiveOption);
+	QString s = markdown;
+	return s.remove(banner);
+}
+
 MarkdownView::MarkdownView(QWidget *parent) : QTextBrowser(parent)
 {
 	setOpenLinks(false);

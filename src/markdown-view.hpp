@@ -44,3 +44,7 @@ private:
 /* Turns images into links, so no picture is fetched: "![alt](src)" and
  * "<img ... alt=... src=...>" both become "[Bild: alt](src)" */
 QString StripImages(const QString &markdown, const QString &imageWord);
+
+/* Removes a banner image at the very top of a README: the window already
+ * shows the plugin's banner above the text */
+QString DropLeadingBanner(const QString &markdown);

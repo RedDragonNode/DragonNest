@@ -425,7 +425,8 @@ void NestDialog::ShowReadme(const PluginEntry &p)
 		readmeView->ShowNote(readmeAsked.contains(p.id) ? T("Readme.Loading") : T("Readme.Missing"));
 		return;
 	}
-	readmeView->ShowMarkdown(StripImages(catalog->Readme(p.id), T("Image")), catalog->ReadmeBase(p.id));
+	readmeView->ShowMarkdown(StripImages(DropLeadingBanner(catalog->Readme(p.id)), T("Image")),
+				 catalog->ReadmeBase(p.id));
 }
 
 void NestDialog::ShowReleases(const PluginEntry &p)
