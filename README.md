@@ -112,6 +112,10 @@ cd installer
 ISCC.exe /DVersion=1.0.0 dragonnest.iss
 ```
 
+## Use of AI
+
+This plugin was developed with the help of Claude Code (Anthropic), an AI coding assistant, which wrote large parts of the source code according to RedDragonNode's specifications. RedDragonNode defined the features, tested every version in OBS and decides what goes into a release.
+
 ## License
 
 GPL v2 or later, see [LICENSE](LICENSE).
